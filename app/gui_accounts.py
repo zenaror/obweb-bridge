@@ -1,7 +1,102 @@
 """Account setup for the desktop UI; reuses the native identity and card format."""
+from datetime import datetime
 import secrets
+import socket
+import ssl
+from urllib.error import HTTPError, URLError
 
 import login_web as login
+
+
+_INPUT_HINTS = {
+    'import': 'Paste one complete REO1 transfer code from Outbreak Web, without extra characters.',
+    'saved': 'Select a saved account or import its REO1 code.',
+    'new': 'Use 1 to 15 letters and numbers for the username.',
+    'unknown': 'Choose how to prepare the account.',
+}
+
+
+def _http_message(mode, status):
+    if status == 409:
+        hint = ('The code does not match the registered account. Copy its complete REO1 code again.'
+                if mode == 'import' else
+                'This name is already registered. Import the matching REO1 code or choose another name.')
+    elif status == 429:
+        hint = 'Too many requests. Wait a few minutes before trying again.'
+    elif 500 <= status <= 599:
+        hint = 'The account service reported a server error. Try again later.'
+    else:
+        hint = 'The account service did not accept the request. Try again later.'
+    return f'HTTP {status}. {hint}'
+
+
+def _network_failure(error):
+    if isinstance(error, ssl.SSLCertVerificationError):
+        return 'certificate', 'The server certificate could not be verified. Check the system date, time and trusted certificates.'
+    if isinstance(error, ssl.SSLError):
+        return 'tls', 'The secure connection failed. Check your system updates and network or proxy settings.'
+    if isinstance(error, socket.gaierror):
+        return 'dns', 'DNS lookup failed. Check your connection and DNS settings, then retry.'
+    if isinstance(error, TimeoutError):
+        return 'timeout', 'The account service took too long to respond. Check your connection and retry.'
+    if isinstance(error, ConnectionRefusedError):
+        return 'refused', 'The connection was refused. Check your firewall or proxy settings and retry later.'
+    if isinstance(error, ConnectionError):
+        return 'connection', 'The connection to the account service was interrupted. Please retry.'
+    return 'network', 'Could not reach the account service. Check your connection, firewall or proxy and retry.'
+
+
+class AccountAttempt:
+    """Keep only local labels and numeric codes. Never copy exception text into a report."""
+
+    def __init__(self, mode):
+        self.started = datetime.now().astimezone().isoformat(timespec='seconds')
+        self.mode = mode if mode in ('import', 'new', 'saved') else 'unknown'
+        self.stage = 'read'
+        self.http = None
+
+    def summary(self, result, error=None):
+        fields = [f'[{self.started}] Account {self.mode}', f'stage={self.stage}', f'result={result}']
+        if type(self.http) is int and 100 <= self.http <= 599:
+            fields.append(f'HTTP={self.http}')
+        elif isinstance(error, URLError):
+            fields.append('error=URLError')
+            error = error.reason
+        for key in ('errno', 'winerror', 'verify_code'):
+            number = getattr(error, key, None)
+            if type(number) is int:
+                fields.append(f'{key}={number}')
+        return ' '.join(fields)
+
+    def failure(self, error):
+        if self.stage == 'register' or isinstance(error, URLError):
+            self.stage = 'register'
+            if isinstance(error, HTTPError):
+                self.http = error.code
+            if type(self.http) is int and 100 <= self.http <= 599:
+                reason, message = 'http', _http_message(self.mode, self.http)
+            else:
+                reason, message = _network_failure(error.reason if isinstance(error, URLError) else error)
+        elif self.stage == 'validate':
+            reason, message = 'invalid_input', _INPUT_HINTS[self.mode]
+        elif self.stage == 'cards':
+            reason = 'cards'
+            message = 'Account saved. Check access to the memory-card folder and try again.'
+        else:
+            if isinstance(error.__context__, PermissionError):
+                error = error.__context__
+            reason = 'permission' if isinstance(error, PermissionError) else 'storage'
+            action = 'read' if self.stage == 'read' else 'save'
+            prefix = 'Permission denied.' if reason == 'permission' else 'Local file error.'
+            message = (f'{prefix} Could not {action} account data. Use Open credentials folder '
+                       'to check file access. Keep your existing files.')
+        if self.stage == 'cards':
+            title = 'Memory-card setup failed'
+        else:
+            title = 'REO1 import failed' if self.mode == 'import' else 'Account setup failed'
+        detail = (f'{title}. {message}\n\nFor help, use Copy diagnostic report. '
+                  'Keep your transfer code and password private.')
+        return {'type': 'account_error', 'message': detail, 'diagnostic': self.summary(reason, error)}
 
 
 def permission_message(action, path, error):
@@ -43,32 +138,35 @@ def create_saved_cards(name):
     return {'name': name, 'cards': [str(card) for card in cards]}
 
 
-def prepare_account(mode, value, create_cards=None):
+def prepare_account(mode, value, create_cards=None, *, attempt=None):
+    attempt = attempt or AccountAttempt(mode)
     path = login.state_path()
     state = load_accounts(path)
+    attempt.stage = 'validate'
     if mode == 'import':
         match = login.TRANSFER.fullmatch(value.strip())
         if not match:
-            raise ValueError('Paste the complete REO1 transfer code from Outbreak Web.')
+            raise ValueError(_INPUT_HINTS['import'])
         name, token = match.groups()
     elif mode in ('new', 'saved'):
         name = value.strip()
         if not login.NAME.fullmatch(name):
-            raise ValueError('Use 1 to 15 letters and numbers for the username.')
+            raise ValueError(_INPUT_HINTS[mode])
         if mode == 'saved' and name not in state['identities']:
-            raise ValueError('Select a saved account or import its REO1 code.')
+            raise ValueError(_INPUT_HINTS['saved'])
         # Retain the token after an ambiguous request or a failed card export.
         token = state['identities'].get(name) or secrets.token_hex(16)
     else:
-        raise ValueError('Choose a saved account, a new account or import.')
+        raise ValueError(_INPUT_HINTS['unknown'])
+    attempt.stage = 'save_identity'
     state['identities'][name] = token
     save_accounts(path, state)
     password = login.credential(name, token)
-    status = login.register(name, password)
-    if status == 409:
-        raise ValueError('Username already registered with another credential. Import the matching REO1 code or choose another username.')
+    attempt.stage = 'register'
+    status = attempt.http = login.register(name, password)
     if not 200 <= status < 300:
-        raise ValueError(f'Account service returned HTTP {status}. You can start the bridge without preparing an account.')
+        raise ValueError(_http_message(mode, status))
+    attempt.stage = 'save_preferences'
     preferences = state.setdefault('memory_cards', {})
     if mode == 'new':
         preferences[name] = True
@@ -76,9 +174,11 @@ def prepare_account(mode, value, create_cards=None):
         preferences[name] = bool(create_cards)
     state['last_name'] = name
     save_accounts(path, state)
+    attempt.stage = 'cards'
     if preferences.get(name, True):
         cards, _ = login.prepare_memory_card(name)
     else:
         cards = login.existing_account_cards(name, login.generated_card_directory())
+    attempt.stage = 'complete'
     return {'name': name, 'password': password, 'code': f'REO1-{name}-{token}',
             'cards': [str(card) for card in cards]}

@@ -55,13 +55,15 @@ Os inicializadores preparam a `.venv` e instalam as bibliotecas Python automatic
 
 Execute a GUI como **usuário comum tanto no Windows quanto no Linux**: não use Executar como Administrador para a GUI no Windows nem sudo para a GUI no Linux. Aprove a elevação apenas do auxiliar de rede ao clicar em **Start bridge**.
 
-Arquivos de conta ou pastas de memory cards criados antes como Administrador/root ou por outro usuário podem causar **PermissionError** quando a GUI passa a rodar como usuário comum. A mensagem de erro identifica o caminho afetado. Preserve o REO1 e os arquivos salvos e corrija o acesso somente à pasta/arquivo desse aplicativo para o seu usuário atual. Não apague a pasta `.local` inteira nem altere permissões de pastas não relacionadas. Consulte também o [setup nativo no Windows](windows.md).
+Arquivos de conta ou pastas de memory cards criados antes como Administrador/root ou por outro usuário podem causar **PermissionError** quando a GUI passa a rodar como usuário comum. Use **Open credentials folder** para localizar os arquivos de conta. Preserve o REO1 e os arquivos salvos e corrija o acesso somente à pasta/arquivo desse aplicativo para o seu usuário atual. Não apague a pasta `.local` inteira nem altere permissões de pastas não relacionadas. Consulte também o [setup nativo no Windows](windows.md).
 
 ## 3. Prepare a conta (opcional)
 
 A preparação da conta é independente do encaminhamento de pacotes. Você pode clicar em **Start bridge** diretamente, sem abrir essa aba nem carregar credenciais salvas. Use essas ferramentas opcionais apenas para criar/importar conta, consultar os dados de login ou gerar memory cards. O jogo continua exigindo sua própria conta válida e o save correspondente.
 
 Em **Account & memory cards**, selecione uma conta salva, crie um novo usuário ou cole um código REO1 existente. Clique em **Prepare account**. O código fica visível ao colar.
+
+Se a importação do REO1 falhar, feche o aviso e use **Copy diagnostic report** antes de sair do aplicativo. A seção **Recent account attempts** mostra até cinco tentativas da sessão, com horário, etapa, resultado e códigos HTTP ou de erro disponíveis. Esses registros omitem usuário, senha, código REO1, caminhos e o texto original do erro. Compartilhe o relatório e mantenha os dados da aba de conta em sigilo.
 
 Contas novas geram os dois cartões automaticamente. Ao importar, marque **Generate memory cards when importing this account** somente se precisar. O progresso existente é preservado conforme as [regras da conta](prerequisites.md). A janela exibe usuário, senha do jogo, código REO1 e caminhos dos cartões, com botões de cópia. Mantenha esses dados privados.
 

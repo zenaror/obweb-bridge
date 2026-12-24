@@ -49,6 +49,7 @@ class BridgeApp:
         self.closing = False
         self.stopping = False
         self.history = collections.deque(maxlen=500)
+        self.account_diagnostics = collections.deque(maxlen=5)
         self.interface_options = {}
         self.status = tk.StringVar(value='Stopped')
         self.mode = tk.StringVar(value='ethernet')
@@ -203,8 +204,7 @@ class BridgeApp:
             names = sorted(state['identities'])
         except (OSError, ValueError) as error:
             state, names = {}, []
-            detail = str(error) if type(error) is ValueError else 'Could not read saved accounts. Check the local account state file.'
-            self.events.put({'type': 'account_error', 'message': detail})
+            self.events.put(gui_accounts.AccountAttempt('saved').failure(error))
         self.saved_box.configure(values=names)
         if names:
             self.account_value.set(state.get('last_name') if state.get('last_name') in names else names[0])
@@ -264,12 +264,12 @@ class BridgeApp:
         self._account_controls(False)
         self.status.set('Preparing account…')
         def work():
+            attempt = gui_accounts.AccountAttempt(mode)
             try:
-                result = gui_accounts.prepare_account(mode, value, generate)
-                self.events.put({'type': 'account', 'identity': result})
+                result = gui_accounts.prepare_account(mode, value, generate, attempt=attempt)
+                self.events.put({'type': 'account', 'identity': result, 'diagnostic': attempt.summary('ok')})
             except Exception as error:
-                detail = str(error) if type(error) is ValueError else f'Account setup failed ({type(error).__name__}). Retry or import your existing REO1 code.'
-                self.events.put({'type': 'account_error', 'message': detail})
+                self.events.put(attempt.failure(error))
         threading.Thread(target=work, daemon=True).start()
 
     def create_saved_cards(self):
@@ -412,6 +412,7 @@ class BridgeApp:
                 plan = event['plan']
                 self.details.set(f'Client gateway and DNS: {plan.get("lan_ip", plan.get("linux_ip"))}\nClient LAN: {plan["client_network"]}')
             elif kind in ('account', 'account_error'):
+                self.account_diagnostics.append(event['diagnostic'])
                 self.account_busy = False
                 self._account_controls(True)
                 if kind == 'account':
@@ -484,9 +485,13 @@ class BridgeApp:
             self.root.clipboard_append(self.identity[key])
 
     def copy_report(self):
-        report = f'Outbreak Web Bridge\nOS: {platform.system()} {platform.release()}\nPython: {platform.python_version()}\nMode: {self.mode.get()}\nStatus: {self.status.get()}\n' + '\n'.join(self.controller.diagnostic_lines()) + '\n\n' + '\n'.join(self.history)
+        lines = ['Outbreak Web Bridge', f'OS: {platform.system()} {platform.release()}',
+                 f'Python: {platform.python_version()}', f'Mode: {self.mode.get()}',
+                 f'Status: {self.status.get()}', *self.controller.diagnostic_lines()]
+        if self.account_diagnostics:
+            lines.extend(['', 'Recent account attempts:', *self.account_diagnostics])
         self.root.clipboard_clear()
-        self.root.clipboard_append(report)
+        self.root.clipboard_append('\n'.join([*lines, '', *self.history]))
 
     def open_cards(self):
         folder = login.generated_card_directory()

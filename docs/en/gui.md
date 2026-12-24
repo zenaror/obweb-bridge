@@ -55,13 +55,15 @@ The launchers prepare `.venv` and install the Python libraries automatically. Us
 
 Run the GUI as a **regular user on both Windows and Linux**: do not use Run as Administrator for the GUI on Windows or sudo for the GUI on Linux. Approve elevation only for the network helper after clicking **Start bridge**.
 
-Account files or memory-card folders created earlier as Administrator/root or under another user can cause **PermissionError** when the GUI later runs as a regular user. The error dialog identifies the affected path. Preserve your REO1 code and saved files, and correct access only for that application folder/file for your current user. Do not delete the entire `.local` directory or change permissions for unrelated folders. See also the [native Windows setup](windows.md).
+Account files or memory-card folders created earlier as Administrator/root or under another user can cause **PermissionError** when the GUI later runs as a regular user. Use **Open credentials folder** to locate the account files. Preserve your REO1 code and saved files, and correct access only for that application folder/file for your current user. Do not delete the entire `.local` directory or change permissions for unrelated folders. See also the [native Windows setup](windows.md).
 
 ## 3. Prepare the account (optional)
 
 Account setup is independent of packet forwarding. You can click **Start bridge** directly without opening this tab or loading saved credentials. Use these optional tools only to create/import an account, view its login details or generate memory cards. The game still requires its own valid account and matching save.
 
 In **Account & memory cards**, select a saved account, create a new username or paste an existing REO1 code. Click **Prepare account**. The code remains visible while pasting.
+
+If a REO1 import fails, dismiss the message and click **Copy diagnostic report** before closing the app. **Recent account attempts** lists up to five attempts from this session, including the time, stage, result and any available HTTP or error codes. These entries omit usernames, passwords, REO1 codes, paths and raw error messages. Share the report and keep the account tab private.
 
 New accounts generate the two memory cards automatically. On import, select **Generate memory cards when importing this account** only if needed. Existing progress is preserved according to the [account rules](prerequisites.md). The window shows the username, game password, REO1 code and card paths, with copy buttons. Keep these details private.
 
