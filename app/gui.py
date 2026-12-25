@@ -8,14 +8,18 @@ from pathlib import Path
 import platform
 import queue
 import shutil
+import ssl
 import subprocess
 import sys
 import threading
+import time
 import tkinter as tk
 from tkinter import filedialog, messagebox, scrolledtext, ttk
 import webbrowser
+from urllib.parse import urlsplit
 
 import gui_accounts
+import tls_diagnostics
 from gui_patch import PatchTab
 from gui_backend import BridgeController, ROOT
 import login_web as login
@@ -50,6 +54,9 @@ class BridgeApp:
         self.stopping = False
         self.history = collections.deque(maxlen=500)
         self.account_diagnostics = collections.deque(maxlen=5)
+        self.tls_reports = {}
+        self.tls_started = {}
+        self.copy_deadline = None
         self.interface_options = {}
         self.status = tk.StringVar(value='Stopped')
         self.mode = tk.StringVar(value='ethernet')
@@ -105,7 +112,8 @@ class BridgeApp:
         self.start_button.pack(side='left')
         self.stop_button = ttk.Button(bar, text='Stop', command=self.stop, state='disabled')
         self.stop_button.pack(side='left', padx=8)
-        ttk.Button(bar, text='Copy diagnostic report', command=self.copy_report).pack(side='right')
+        self.copy_button = ttk.Button(bar, text='Copy diagnostic report', command=self.copy_report)
+        self.copy_button.pack(side='right')
         self.log = scrolledtext.ScrolledText(frame, height=8, wrap='word', state='disabled', font=('TkFixedFont', 9))
         self.log.pack(fill='x')
         self.account_value.trace_add('write', self._invalidate_identity)
@@ -385,6 +393,9 @@ class BridgeApp:
             if kind == 'log':
                 line = event['line']
                 self._append(line)
+                if 'Tunnel offline;' in line and any(marker in line for marker in (
+                        '; certificate;', '; tls;', 'underlying=certificate;', 'underlying=tls;')):
+                    self._check_tls('WSS')
                 if self.stopping or self.closing:
                     continue
                 if 'READY:' in line:
@@ -413,6 +424,8 @@ class BridgeApp:
                 self.details.set(f'Client gateway and DNS: {plan.get("lan_ip", plan.get("linux_ip"))}\nClient LAN: {plan["client_network"]}')
             elif kind in ('account', 'account_error'):
                 self.account_diagnostics.append(event['diagnostic'])
+                if event.get('tls_failure'):
+                    self._check_tls('HTTPS')
                 self.account_busy = False
                 self._account_controls(True)
                 if kind == 'account':
@@ -430,6 +443,8 @@ class BridgeApp:
                     self.status.set('Account setup failed')
                     if not self.closing:
                         messagebox.showerror('Account', event['message'], parent=self.root)
+            elif kind == 'tls_report':
+                self.tls_reports[event['source']] = event['lines']
             elif kind == 'interfaces':
                 self.interface_options = {label: (name, ip) for label, name, ip in event['choices']}
                 self.interface_box.configure(values=list(self.interface_options))
@@ -484,10 +499,45 @@ class BridgeApp:
             self.root.clipboard_clear()
             self.root.clipboard_append(self.identity[key])
 
+    def _check_tls(self, source):
+        # Reconnects can be frequent. Keep one recent check per service in memory.
+        now = time.monotonic()
+        if source in self.tls_started and now - self.tls_started[source] < 60:
+            return
+        self.tls_started[source] = now
+        self.tls_reports[source] = None
+        if source == 'HTTPS':
+            host = urlsplit(login.REGISTER_URL).hostname
+        else:
+            from ethernet import URL
+            host = urlsplit(URL).hostname
+
+        def work():
+            lines = tls_diagnostics.probe(host)
+            self.events.put({'type': 'tls_report', 'source': source, 'lines': lines})
+
+        threading.Thread(target=work, daemon=True).start()
+
     def copy_report(self):
+        if self.copy_deadline is not None:
+            return
+        self.copy_deadline = time.monotonic() + 5
+        self._finish_report()
+
+    def _finish_report(self):
+        if None in self.tls_reports.values() and time.monotonic() < self.copy_deadline:
+            self.copy_button.configure(text='Collecting TLS details…', state='disabled')
+            self.root.after(100, self._finish_report)
+            return
+        self.copy_deadline = None
+        self.copy_button.configure(text='Copy diagnostic report', state='normal')
         lines = ['Outbreak Web Bridge', f'OS: {platform.system()} {platform.release()}',
-                 f'Python: {platform.python_version()}', f'Mode: {self.mode.get()}',
+                 f'Python: {platform.python_version()}', f'TLS library: {ssl.OPENSSL_VERSION}',
+                 'Local time: ' + datetime.now().astimezone().isoformat(timespec='seconds'),
+                 f'Mode: {self.mode.get()}',
                  f'Status: {self.status.get()}', *self.controller.diagnostic_lines()]
+        for source, details in self.tls_reports.items():
+            lines.extend(['', f'{source} certificate diagnostics:', *(details or ['TLS probe timed out'])])
         if self.account_diagnostics:
             lines.extend(['', 'Recent account attempts:', *self.account_diagnostics])
         self.root.clipboard_clear()

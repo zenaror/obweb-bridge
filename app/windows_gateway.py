@@ -129,8 +129,10 @@ class ClientTunnel:
 
     async def session(self):
         from websockets.exceptions import WebSocketException
+        stage = 'opening'
         try:
             async with connection() as ws:
+                stage = 'setup'
                 try:
                     lease = await acquire_lease(ws, self.mac)
                     gateway_mac = await resolve_gateway(ws, self.mac, lease)
@@ -193,6 +195,7 @@ class ClientTunnel:
                         self.counts['received'] += 1
                     raise Reconnect('WebSocket closed by the server')
 
+                stage = 'relay'
                 tasks = [asyncio.create_task(coro) for coro in (transmit(), receive(), renewal.maintain(lease))]
                 try:
                     done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
@@ -203,7 +206,7 @@ class ClientTunnel:
                         task.cancel()
                     await asyncio.gather(*tasks, return_exceptions=True)
         except (WebSocketException, OSError) as error:
-            raise Reconnect('WSS transport interrupted') from error
+            raise Reconnect('WSS transport interrupted', stage=stage) from error
 
     async def run(self):
         await serve(self.session, log)

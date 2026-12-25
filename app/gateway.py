@@ -203,8 +203,10 @@ async def run(c, url, origin):
 
         async def session():
             nonlocal activated
+            stage = 'opening'
             try:
                 async with connection(url, origin) as ws:
+                    stage = 'setup'
                     try:
                         lease = await acquire_lease(ws, mac)
                     except (OSError, RuntimeError) as exc:
@@ -229,9 +231,10 @@ async def run(c, url, origin):
                     log(f'Remote DHCP: IPv4={lease.address}/{lease.prefix}, gateway={lease.gateway}, DNS={lease.dns}')
                     log(f"READY: Client gateway/DNS = {c['linux_ip']}; client network = {c['client_network']}")
                     log(f'Virtual lease: {lease.seconds}s; automatic DHCP renewal enabled.')
+                    stage = 'relay'
                     await relay(ws, network.fd, mac, lease, stop, resolver)
             except (WebSocketException, OSError) as exc:
-                raise Reconnect('WSS transport interrupted') from exc
+                raise Reconnect('WSS transport interrupted', stage=stage) from exc
             finally:
                 resolver.servers = ()
                 network.suspend()

@@ -1,9 +1,15 @@
 """Keep a service available across transport loss, without a session deadline."""
 import asyncio
 
+from tls_diagnostics import error_codes, network_category
+
 
 class Reconnect(Exception):
     """A transport session ended; retain local resources and try a new session."""
+
+    def __init__(self, reason='', *, stage=None):
+        super().__init__(reason)
+        self.stage = stage
 
 
 SAFE_REASONS = {
@@ -21,12 +27,12 @@ def reconnect_details(error):
     reason = str(error)
     details = [reason if reason in SAFE_REASONS else 'Transport session interrupted']
     cause = error.__cause__
-    if isinstance(cause, TimeoutError):
-        details.append('timeout')
-    elif isinstance(cause, OSError):
-        details.append('OS/network error')
-        if type(cause.errno) is int:
-            details.append(f'errno={cause.errno}')
+    if error.stage:
+        details.append(f'stage={error.stage}')
+    if isinstance(cause, OSError):
+        category = network_category(cause)
+        details.append('OS/network error' if category == 'network' else category)
+        details.extend(error_codes(cause))
     if cause is not None:
         from websockets.exceptions import ConnectionClosed, InvalidHandshake, InvalidStatus
         if isinstance(cause, InvalidStatus):
@@ -42,6 +48,9 @@ def reconnect_details(error):
                     details.append(f'close_{label}={close.code}')
             if cause.rcvd is None:
                 details.append('no close frame received')
+        if not isinstance(cause, OSError) and isinstance(cause.__cause__, OSError):
+            details.append('underlying=' + network_category(cause.__cause__))
+            details.extend(error_codes(cause.__cause__))
     return '; '.join(details)
 
 

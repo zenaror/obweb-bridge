@@ -138,11 +138,13 @@ async def run(adapter):
     async def session():
         nonlocal connected_before, attempt
         attempt += 1
+        stage = 'opening'
         log(f'WSS connection attempt={attempt}; guest_DHCP_known={bool(state.get("mac"))}.')
         try:
             async with connect(URL, origin=ORIGIN, compression=None, proxy=None,
                                open_timeout=15, close_timeout=3, max_size=65535,
                                max_queue=32, ping_interval=20, ping_timeout=20) as ws:
+                stage = 'adapter'
                 if connected_before:
                     # Never replay buffered game traffic after a transport loss.
                     try:
@@ -159,9 +161,10 @@ async def run(adapter):
                 log(f'READY: PCSX2 Ethernet device = {adapter.name}; mode = PCAP Switched.')
                 log('Disable DHCP interception. Use automatic DNS and an automatic in-game network profile.')
                 log('The remote DHCP server assigns the guest IP, gateway and DNS. No manual PS2 IP is needed.')
+                stage = 'relay'
                 await relay(ws, adapter, state)
         except (WebSocketException, OSError) as exc:
-            raise Reconnect('WSS transport interrupted') from exc
+            raise Reconnect('WSS transport interrupted', stage=stage) from exc
 
     try:
         await serve(session, log)

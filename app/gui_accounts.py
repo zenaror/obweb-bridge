@@ -1,11 +1,10 @@
 """Account setup for the desktop UI; reuses the native identity and card format."""
 from datetime import datetime
 import secrets
-import socket
-import ssl
 from urllib.error import HTTPError, URLError
 
 import login_web as login
+from tls_diagnostics import error_codes, network_category
 
 
 _INPUT_HINTS = {
@@ -30,20 +29,15 @@ def _http_message(mode, status):
     return f'HTTP {status}. {hint}'
 
 
-def _network_failure(error):
-    if isinstance(error, ssl.SSLCertVerificationError):
-        return 'certificate', 'The server certificate could not be verified. Check the system date, time and trusted certificates.'
-    if isinstance(error, ssl.SSLError):
-        return 'tls', 'The secure connection failed. Check your system updates and network or proxy settings.'
-    if isinstance(error, socket.gaierror):
-        return 'dns', 'DNS lookup failed. Check your connection and DNS settings, then retry.'
-    if isinstance(error, TimeoutError):
-        return 'timeout', 'The account service took too long to respond. Check your connection and retry.'
-    if isinstance(error, ConnectionRefusedError):
-        return 'refused', 'The connection was refused. Check your firewall or proxy settings and retry later.'
-    if isinstance(error, ConnectionError):
-        return 'connection', 'The connection to the account service was interrupted. Please retry.'
-    return 'network', 'Could not reach the account service. Check your connection, firewall or proxy and retry.'
+_NETWORK_HINTS = {
+    'certificate': 'The server certificate could not be verified. Check the system date, time and trusted certificates.',
+    'tls': 'The secure connection failed. Check your system updates and network or proxy settings.',
+    'dns': 'DNS lookup failed. Check your connection and DNS settings, then retry.',
+    'timeout': 'The account service took too long to respond. Check your connection and retry.',
+    'refused': 'The connection was refused. Check your firewall or proxy settings and retry later.',
+    'connection': 'The connection to the account service was interrupted. Please retry.',
+    'network': 'Could not reach the account service. Check your connection, firewall or proxy and retry.',
+}
 
 
 class AccountAttempt:
@@ -62,10 +56,7 @@ class AccountAttempt:
         elif isinstance(error, URLError):
             fields.append('error=URLError')
             error = error.reason
-        for key in ('errno', 'winerror', 'verify_code'):
-            number = getattr(error, key, None)
-            if type(number) is int:
-                fields.append(f'{key}={number}')
+        fields.extend(error_codes(error))
         return ' '.join(fields)
 
     def failure(self, error):
@@ -76,7 +67,11 @@ class AccountAttempt:
             if type(self.http) is int and 100 <= self.http <= 599:
                 reason, message = 'http', _http_message(self.mode, self.http)
             else:
-                reason, message = _network_failure(error.reason if isinstance(error, URLError) else error)
+                cause = error.reason if isinstance(error, URLError) else error
+                reason = network_category(cause)
+                message = _NETWORK_HINTS[reason]
+                if reason == 'certificate' and getattr(cause, 'verify_code', None) == 10:
+                    message = 'A certificate in the server chain appears expired. Check the system date and time.'
         elif self.stage == 'validate':
             reason, message = 'invalid_input', _INPUT_HINTS[self.mode]
         elif self.stage == 'cards':
@@ -96,7 +91,8 @@ class AccountAttempt:
             title = 'REO1 import failed' if self.mode == 'import' else 'Account setup failed'
         detail = (f'{title}. {message}\n\nFor help, use Copy diagnostic report. '
                   'Keep your transfer code and password private.')
-        return {'type': 'account_error', 'message': detail, 'diagnostic': self.summary(reason, error)}
+        return {'type': 'account_error', 'message': detail, 'diagnostic': self.summary(reason, error),
+                'tls_failure': reason in ('certificate', 'tls')}
 
 
 def permission_message(action, path, error):
