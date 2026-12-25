@@ -7,7 +7,7 @@ import socket
 import struct
 import threading
 
-from service import Reconnect, serve
+from service import Reconnect, serve, websocket_connection
 from wire import acquire_lease, dhcp_reply, ipv4
 from windows_packets import classify, translate
 
@@ -20,10 +20,7 @@ def log(message):
 
 
 def connection():
-    from websockets.asyncio.client import connect
-    return connect(URL, origin=ORIGIN, compression=None, proxy=None,
-                   open_timeout=15, close_timeout=3, max_size=65535, max_queue=32,
-                   ping_interval=20, ping_timeout=20)
+    return websocket_connection(URL, ORIGIN)
 
 
 def arp(mac, lease, target_mac=bytes(6), *, reply=False):

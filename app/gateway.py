@@ -18,6 +18,7 @@ from network import (Network, cleanup_saved, inventory, host_rules, namespace_ru
                      namespace_socket)
 from wire import acquire_lease, dhcp_reply, inbound
 from service import Reconnect, serve
+from service import websocket_connection as connection
 
 WSS_URL = "wss://outbreakweb.com/eth"
 WSS_ORIGIN = "https://outbreakweb.com"
@@ -25,16 +26,6 @@ WSS_ORIGIN = "https://outbreakweb.com"
 def log(message, *, file=sys.stdout, flush=True):
     timestamp = datetime.now().astimezone().isoformat(timespec='seconds')
     print(f'[{timestamp}] {message}', file=file, flush=flush)
-
-
-def connection(url, origin=None):
-    try:
-        from websockets.asyncio.client import connect
-    except ImportError:
-        raise RuntimeError('Install requirements.txt in the virtual environment described in the README') from None
-    return connect(url, origin=origin, compression=None, proxy=None,
-                   open_timeout=15, close_timeout=3, max_size=65535, max_queue=32,
-                   ping_interval=20, ping_timeout=20)
 
 
 async def probe(url, origin):

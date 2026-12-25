@@ -8,7 +8,7 @@ fi
 unset OBWEB_RUN_MODE OBWEB_USERNAME OBWEB_REO_CODE OBWEB_LAN_INTERFACE OBWEB_LAN_IP
 unset OBWEB_CLIENT_IP OBWEB_WSS_URL OBWEB_WSS_ORIGIN OBWEB_RUNTIME_DIR
 if [ ! -x "$BASE_DIR/.venv/bin/python" ]; then python3 -m venv "$BASE_DIR/.venv"; fi
-"$BASE_DIR/.venv/bin/python" -m pip install --quiet -r "$BASE_DIR/requirements.txt"
+"$BASE_DIR/.venv/bin/python" -m pip install --quiet --upgrade --no-cache-dir -r "$BASE_DIR/requirements.txt"
 LAN_INTERFACE=$("$BASE_DIR/.venv/bin/python" "$BASE_DIR/app/select_interface.py")
 set -- --lan-interface "$LAN_INTERFACE"
 if PLAN_OUTPUT=$("$BASE_DIR/.venv/bin/python" "$BASE_DIR/app/gateway.py" "$@" 2>&1); then

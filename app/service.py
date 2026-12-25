@@ -1,7 +1,24 @@
 """Keep a service available across transport loss, without a session deadline."""
 import asyncio
+from urllib.parse import urlsplit
 
+import bridge_tls
 from tls_diagnostics import error_codes, network_category
+
+
+def websocket_connection(url, origin=None):
+    try:
+        from websockets.asyncio.client import connect
+    except ImportError:
+        raise RuntimeError('Install requirements.txt in the virtual environment described in the README') from None
+    # Custom gateways may rely on a private CA installed by their operator.
+    target = urlsplit(url)
+    options = {}
+    if target.scheme == 'wss' and target.hostname == 'outbreakweb.com':
+        options['ssl'] = bridge_tls.client_context()
+    return connect(url, origin=origin, compression=None, proxy=None,
+                   open_timeout=15, close_timeout=3, max_size=65535, max_queue=32,
+                   ping_interval=20, ping_timeout=20, **options)
 
 
 class Reconnect(Exception):

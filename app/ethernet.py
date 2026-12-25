@@ -8,7 +8,7 @@ import struct
 import sys
 
 from wire import ipv4, inbound, acquire_lease
-from service import Reconnect, serve
+from service import Reconnect, serve, websocket_connection
 
 URL = 'wss://outbreakweb.com/eth'
 ORIGIN = 'https://outbreakweb.com'
@@ -129,7 +129,6 @@ async def relay(ws, adapter, state=None):
 
 
 async def run(adapter):
-    from websockets.asyncio.client import connect
     from websockets.exceptions import WebSocketException
     state = {}
     connected_before = False
@@ -141,9 +140,7 @@ async def run(adapter):
         stage = 'opening'
         log(f'WSS connection attempt={attempt}; guest_DHCP_known={bool(state.get("mac"))}.')
         try:
-            async with connect(URL, origin=ORIGIN, compression=None, proxy=None,
-                               open_timeout=15, close_timeout=3, max_size=65535,
-                               max_queue=32, ping_interval=20, ping_timeout=20) as ws:
+            async with websocket_connection(URL, ORIGIN) as ws:
                 stage = 'adapter'
                 if connected_before:
                     # Never replay buffered game traffic after a transport loss.

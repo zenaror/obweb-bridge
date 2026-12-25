@@ -11,6 +11,7 @@ import tempfile
 import urllib.error
 import urllib.request
 
+import bridge_tls
 from memory_card import ensure_account_cards, existing_account_cards
 from user_privileges import require_regular_user
 
@@ -30,6 +31,11 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
+def account_opener():
+    https = urllib.request.HTTPSHandler(context=bridge_tls.client_context())
+    return urllib.request.build_opener(NoRedirect(), https)
+
+
 def register(name, secret, opener=None):
     """Never print remote bodies, request bodies, headers or secrets."""
     request = urllib.request.Request(
@@ -38,7 +44,7 @@ def register(name, secret, opener=None):
         headers={'Content-Type': 'application/json', 'Origin': 'https://outbreakweb.com',
                  'Referer': 'https://outbreakweb.com/file1/', 'User-Agent': 'Mozilla/5.0'},
         method='POST')
-    opener = opener or urllib.request.build_opener(NoRedirect())
+    opener = opener or account_opener()
     try:
         with opener.open(request, timeout=20) as response:
             return response.status

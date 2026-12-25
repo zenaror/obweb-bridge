@@ -18,6 +18,7 @@ from tkinter import filedialog, messagebox, scrolledtext, ttk
 import webbrowser
 from urllib.parse import urlsplit
 
+import certifi
 import gui_accounts
 import tls_diagnostics
 import user_privileges
@@ -535,6 +536,7 @@ class BridgeApp:
         lines = ['Outbreak Web Bridge', f'OS: {platform.system()} {platform.release()}',
                  f'GUI elevated: {user_privileges.is_elevated()}',
                  f'Python: {platform.python_version()}', f'TLS library: {ssl.OPENSSL_VERSION}',
+                 f'Outbreak Web CA bundle: certifi {certifi.__version__}',
                  'Local time: ' + datetime.now().astimezone().isoformat(timespec='seconds'),
                  f'Mode: {self.mode.get()}',
                  f'Status: {self.status.get()}', *self.controller.diagnostic_lines()]
