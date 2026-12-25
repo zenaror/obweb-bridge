@@ -4,10 +4,12 @@ import io
 import os
 from pathlib import Path
 import re
+import stat
 import struct
 import tempfile
 
 from paths import ROOT
+from user_privileges import require_regular_user
 from third_party.mymc import ps2mc
 
 ACCOUNT_DIRECTORY = b'/BASLUS-20765NET'
@@ -77,9 +79,11 @@ def card_bytes(name):
 def _existing_card(path):
     if path.is_symlink():
         raise ValueError('The generated memory-card path must not be a symbolic link')
-    if not path.exists():
+    try:
+        info = path.stat()
+    except FileNotFoundError:
         return None, None
-    if not path.is_file() or path.stat().st_size != CARD_BYTES:
+    if not stat.S_ISREG(info.st_mode) or info.st_size != CARD_BYTES:
         raise ValueError('An invalid memory-card file already exists; it was preserved. Move it before retrying.')
     raw = path.read_bytes()
     try:
@@ -102,6 +106,7 @@ def _existing_card(path):
 
 def ensure_account_card(name, directory, file_number=1):
     """Use fixed filenames, retain progress, and back up cards on account changes."""
+    require_regular_user()
     account_data(name)
     if file_number not in (1, 2):
         raise ValueError('Invalid Outbreak file number')
@@ -113,8 +118,8 @@ def ensure_account_card(name, directory, file_number=1):
         return target.resolve(), False
     # Preserve the already-generated File #1 card when migrating the filename.
     legacy = directory / f'outbreak-file1-{name}.ps2'
-    if file_number == 1 and legacy.exists():
-        raw, legacy_account = _existing_card(legacy)
+    raw, legacy_account = _existing_card(legacy) if file_number == 1 else (None, None)
+    if raw is not None:
         if legacy_account != name:
             raise ValueError('The previous memory card belongs to another account; it was preserved.')
     else:

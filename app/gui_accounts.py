@@ -60,6 +60,8 @@ class AccountAttempt:
         return ' '.join(fields)
 
     def failure(self, error):
+        if self.stage in ('read', 'save_identity', 'save_preferences', 'cards') and isinstance(error.__context__, PermissionError):
+            error = error.__context__
         if self.stage == 'register' or isinstance(error, URLError):
             self.stage = 'register'
             if isinstance(error, HTTPError):
@@ -75,11 +77,9 @@ class AccountAttempt:
         elif self.stage == 'validate':
             reason, message = 'invalid_input', _INPUT_HINTS[self.mode]
         elif self.stage == 'cards':
-            reason = 'cards'
+            reason = 'permission' if isinstance(error, PermissionError) else 'cards'
             message = 'Account saved. Check access to the memory-card folder and try again.'
         else:
-            if isinstance(error.__context__, PermissionError):
-                error = error.__context__
             reason = 'permission' if isinstance(error, PermissionError) else 'storage'
             action = 'read' if self.stage == 'read' else 'save'
             prefix = 'Permission denied.' if reason == 'permission' else 'Local file error.'

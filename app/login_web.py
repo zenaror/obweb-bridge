@@ -12,6 +12,7 @@ import urllib.error
 import urllib.request
 
 from memory_card import ensure_account_cards, existing_account_cards
+from user_privileges import require_regular_user
 
 REGISTER_URL = 'https://outbreakweb.com/api/kk/register'
 NAME = re.compile(r'[A-Za-z0-9]{1,15}\Z')
@@ -51,9 +52,12 @@ def state_path():
 
 
 def load_state(path):
-    if not path.exists():
+    # Path.exists() can also return False on access errors in recent Python versions.
+    try:
+        contents = path.read_text()
+    except FileNotFoundError:
         return {'identities': {}}
-    value = json.loads(path.read_text())
+    value = json.loads(contents)
     if not isinstance(value, dict) or not isinstance(value.get('identities'), dict):
         raise ValueError('Invalid local state')
     for key in ('memory_cards', 'pending_memory_cards'):
@@ -66,8 +70,10 @@ def load_state(path):
 
 
 def save_state(path, value):
+    require_regular_user()
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    os.chmod(path.parent, 0o700)
+    if os.name != 'nt':
+        os.chmod(path.parent, 0o700)
     fd, tmp = tempfile.mkstemp(prefix='.identity-', dir=path.parent)
     try:
         with os.fdopen(fd, 'w') as f:
@@ -182,8 +188,7 @@ def account_action(ask):
 
 
 def main():
-    if hasattr(os, 'geteuid') and os.geteuid() == 0:
-        raise ValueError('Run the launcher as a regular user, without sudo.')
+    require_regular_user()
     if os.environ.get('OBWEB_RUN_MODE') == 'container':
         if os.environ.get('OBWEB_REO_CODE') and not os.environ.get('OBWEB_USERNAME'):
             raise ValueError('OBWEB_USERNAME is required when OBWEB_REO_CODE is set.')

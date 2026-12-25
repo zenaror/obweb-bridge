@@ -198,7 +198,7 @@ class WindowsTap:
 
     def __enter__(self):
         if not ctypes.windll.shell32.IsUserAnAdmin():
-            raise RuntimeError('Run start-ethernet.ps1 as Administrator.')
+            raise RuntimeError('The network process needs administrator approval. Start the Bridge normally and approve the prompt.')
         try:
             adapters = self.adapters()
             matching = [a for a in adapters if a['Name'] == self.name]

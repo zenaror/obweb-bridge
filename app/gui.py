@@ -20,6 +20,7 @@ from urllib.parse import urlsplit
 
 import gui_accounts
 import tls_diagnostics
+import user_privileges
 from gui_patch import PatchTab
 from gui_backend import BridgeController, ROOT
 import login_web as login
@@ -532,6 +533,7 @@ class BridgeApp:
         self.copy_deadline = None
         self.copy_button.configure(text='Copy diagnostic report', state='normal')
         lines = ['Outbreak Web Bridge', f'OS: {platform.system()} {platform.release()}',
+                 f'GUI elevated: {user_privileges.is_elevated()}',
                  f'Python: {platform.python_version()}', f'TLS library: {ssl.OPENSSL_VERSION}',
                  'Local time: ' + datetime.now().astimezone().isoformat(timespec='seconds'),
                  f'Mode: {self.mode.get()}',
@@ -557,8 +559,13 @@ class BridgeApp:
 
     def open_credentials(self):
         folder = login.state_path().parent
-        if not folder.is_dir():
+        try:
+            folder.stat()
+        except FileNotFoundError:
             messagebox.showinfo('Credentials', 'No saved credentials folder exists yet. Create or import an account to save credentials.', parent=self.root)
+            return
+        except OSError:
+            messagebox.showerror('Credentials', 'Cannot access the credentials folder. Check permissions for your Windows or Linux account. Keep your existing files.', parent=self.root)
             return
         def work():
             try:
@@ -587,6 +594,10 @@ class BridgeApp:
 def main():
     if sys.platform not in ('linux', 'win32'):
         raise SystemExit('Desktop mode supports Windows and Linux.')
+    try:
+        user_privileges.require_regular_user()
+    except ValueError as error:
+        raise SystemExit(str(error)) from None
     root = tk.Tk()
     BridgeApp(root)
     root.mainloop()

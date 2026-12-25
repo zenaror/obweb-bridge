@@ -17,6 +17,7 @@ from gui_transport import Channel
 from gui_diagnostics import PHASES, code_id
 
 from paths import APP_DIR, ROOT
+from user_privileges import require_regular_user
 
 
 class WindowsProcess:
@@ -54,8 +55,9 @@ class WindowsProcess:
 
 
 def elevated_command(port, token):
+    require_regular_user()
     command = [sys.executable, '-u', str(APP_DIR / 'gui_worker.py'), '--port', str(port), '--token', token]
-    if sys.platform == 'linux' and os.geteuid() != 0:
+    if sys.platform == 'linux':
         if not shutil.which('pkexec'):
             raise RuntimeError('Install polkit (pkexec) to authorize network setup from the desktop.')
         return ['pkexec', *command]
@@ -97,7 +99,7 @@ class BridgeController:
 
     def _launch(self, port, token):
         command = elevated_command(port, token)
-        if sys.platform == 'win32' and not ctypes.windll.shell32.IsUserAnAdmin():
+        if sys.platform == 'win32':
             from ctypes import wintypes as w
             class ExecuteInfo(ctypes.Structure):
                 _fields_ = [('cbSize', w.DWORD), ('fMask', w.ULONG), ('hwnd', w.HWND),

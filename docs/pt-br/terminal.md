@@ -15,19 +15,19 @@ Feche o PCSX2 antes de instalar os pré-requisitos:
 2. Baixe e instale o [Npcap pelo site oficial](https://npcap.com/#download). Ele é necessário para a interface `obw-pcsx2` aparecer na lista PCAP do PCSX2.
 3. Baixe o [OpenVPN Community Edition](https://openvpn.net/community/) (não o OpenVPN Connect), abra o instalador e clique em **Install Now**.
 
-Depois de instalar todos os pré-requisitos, abra o PowerShell como Administrador e execute:
+Depois de instalar todos os pré-requisitos, abra o PowerShell como usuário comum e execute:
 
 ```powershell
 .\start-ethernet.ps1
 ```
 
-Se o PowerShell bloquear o script pela política de execução, use esta alternativa no mesmo terminal como Administrador. Ela vale apenas para esse processo e não altera a política do sistema permanentemente:
+Se o PowerShell bloquear o script pela política de execução, use esta alternativa no mesmo terminal. Ela vale apenas para esse processo e não altera a política do sistema permanentemente:
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\start-ethernet.ps1
 ```
 
-Aguarde **READY** e depois abra o PCSX2.
+Depois do menu da conta, aprove a solicitação de administrador para a rede. Aguarde **READY** na janela de rede e abra o PCSX2. Para encerrar, pressione **Ctrl+C** nessa janela.
 
 Para usar uma TAP-Windows6 dedicada existente, execute `.\start-ethernet.ps1 -Adapter "SUA INTERFACE TAP"`. Partidas no Windows ainda precisam de validação.
 
